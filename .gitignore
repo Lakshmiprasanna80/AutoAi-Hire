@@ -1,0 +1,24 @@
+# Secret credentials
+.env
+.env.*
+!.env.example
+# Telegram session
+*.session
+
+# Database
+*.db
+*.sqlite
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Personal files
+resume_text.txt
+telegram_messages.txt
+Job_Opportunities/
+Daily_Reports/
+
+# Virtual environments
+venv/
+.venv/

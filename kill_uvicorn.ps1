@@ -1,0 +1,1 @@
+Get-Process uvicorn | Stop-Process -Force
