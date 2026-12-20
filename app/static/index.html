@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoHire AI</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --muted:#6a7380; --line:#e3e6ea; --accent:#2457d6; --ok:#1c7c4a; --bad:#b3261e; --warn:#9a6700; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:14px 24px; display:flex; align-items:center; justify-content:space-between; }
+  header h1 { font-size:18px; margin:0; }
+  header a { color:var(--muted); font-size:13px; text-decoration:none; }
+  main { max-width:1100px; margin:24px auto; padding:0 16px; display:grid; grid-template-columns:340px 1fr; gap:20px; }
+  @media (max-width:820px) { main { grid-template-columns:1fr; } }
+  .col { display:flex; flex-direction:column; gap:16px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; }
+  h2 { font-size:14px; margin:0 0 10px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+  .row { display:flex; justify-content:space-between; gap:8px; padding:5px 0; border-bottom:1px solid var(--line); }
+  .row:last-child { border-bottom:0; }
+  .row > span:first-child { color:var(--muted); }
+  .ok { color:var(--ok); font-weight:600; } .bad { color:var(--bad); font-weight:600; } .warn { color:var(--warn); font-weight:600; }
+  button { font:inherit; background:var(--accent); color:#fff; border:0; border-radius:6px; padding:8px 14px; cursor:pointer; }
+  button.secondary { background:#fff; color:var(--accent); border:1px solid var(--accent); }
+  button:disabled { opacity:.5; cursor:default; }
+  input[type=file], input[type=password], textarea { width:100%; font:inherit; padding:8px; border:1px solid var(--line); border-radius:6px; margin-bottom:8px; background:#fff; }
+  textarea { min-height:110px; resize:vertical; }
+  .msg { font-size:13px; margin-top:8px; min-height:18px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; color:var(--muted); text-transform:uppercase; }
+  .pct { font-weight:700; } .pct.hi { color:var(--ok); } .pct.mid { color:var(--warn); } .pct.lo { color:var(--bad); }
+  .muted { color:var(--muted); font-size:13px; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AutoHire AI</h1>
+  <a href="/docs">API docs</a>
+</header>
+<main>
+  <div class="col">
+    <section>
+      <h2>Status</h2>
+      <div id="status" class="muted">Loading...</div>
+    </section>
+    <section>
+      <h2>1. Your resume</h2>
+      <input type="file" id="resume" accept=".pdf,.docx">
+      <button id="uploadBtn">Upload resume</button>
+      <div class="msg" id="uploadMsg"></div>
+    </section>
+    <section>
+      <h2>2. Add a job</h2>
+      <textarea id="jobText" placeholder="Paste a job post (from Telegram, email, anywhere)"></textarea>
+      <button id="addJobBtn">Add job</button>
+      <div class="msg" id="jobMsg"></div>
+    </section>
+  </div>
+  <div class="col">
+    <section>
+      <h2>3. Daily run</h2>
+      <p class="muted" id="scheduleText" style="margin-top:0"></p>
+      <div id="secretBox" style="display:none"><input type="password" id="secret" placeholder="Trigger secret (DAILY_TRIGGER_SECRET)"></div>
+      <div class="actions">
+        <button id="runBtn">Run now (fetch Telegram, match, email)</button>
+        <button id="matchBtn" class="secondary">Match all jobs</button>
+      </div>
+      <div class="msg" id="runMsg"></div>
+    </section>
+    <section>
+      <h2>Jobs</h2>
+      <div id="jobs" class="muted">Loading...</div>
+    </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const api = (path, opts) => fetch('/api/v1' + path, opts).then(async r => {
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || ('Request failed (' + r.status + ')'));
+  return data;
+});
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const flag = (ok, yes, no) => ok ? `<span class="ok">${yes}</span>` : `<span class="bad">${no}</span>`;
+const msg = (el, text, cls) => { el.className = 'msg ' + (cls || ''); el.textContent = text; };
+
+async function loadStatus() {
+  try {
+    const s = await api('/status');
+    const when = s.schedule.next_run ? new Date(s.schedule.next_run).toLocaleString([], { timeZone: s.schedule.timezone, dateStyle: 'medium', timeStyle: 'short' }) : 'not scheduled';
+    const last = s.last_run || {};
+    $('status').innerHTML =
+      `<div class="row"><span>Resume</span><span>${s.profile ? '<span class="ok">' + esc(s.profile.name || 'uploaded') + '</span>' : '<span class="bad">not uploaded</span>'}</span></div>` +
+      `<div class="row"><span>Jobs</span><span>${s.jobs} (${s.matching_jobs} at ${s.min_match}%+)</span></div>` +
+      `<div class="row"><span>Email</span><span>${flag(s.email.configured, esc(s.email.to), 'not configured')}</span></div>` +
+      `<div class="row"><span>Telegram</span><span>${!s.telegram.configured ? '<span class="bad">no API keys</span>' : s.telegram.session ? '<span class="ok">ready</span>' : '<span class="warn">login needed</span>'}</span></div>` +
+      `<div class="row"><span>Last run</span><span>${esc(last.status)}</span></div>`;
+    $('scheduleText').textContent = `Runs automatically every day at ${s.schedule.time} (${s.schedule.timezone}) and emails you the matches. Next run: ${when}.`;
+    $('secretBox').style.display = s.trigger_secret_required ? 'block' : 'none';
+    $('runBtn').disabled = last.status === 'running';
+    if (last.status === 'running') msg($('runMsg'), 'A run is in progress...');
+    else if (last.status === 'completed' && last.result) {
+      const e = last.result.email || {};
+      msg($('runMsg'), `Last run: ${last.result.matching_jobs} matching jobs, email ${e.status || 'n/a'}.`, e.status === 'sent' ? 'ok' : 'warn');
+    } else if (last.status === 'error' || last.status === 'failed') {
+      msg($('runMsg'), 'Last run failed: ' + ((last.result || {}).detail || 'see logs'), 'bad');
+    }
+  } catch (e) { $('status').textContent = 'Could not load status: ' + e.message; }
+}
+
+async function loadJobs() {
+  try {
+    const jobs = await api('/jobs/');
+    if (!jobs.length) { $('jobs').textContent = 'No jobs yet. Add one, or run the daily fetch.'; return; }
+    jobs.sort((a, b) => (b.match_percentage ?? -1) - (a.match_percentage ?? -1));
+    $('jobs').innerHTML = '<table><tr><th>Match</th><th>Role</th><th>Source</th><th></th></tr>' + jobs.map(j => {
+      const p = j.match_percentage;
+      const cls = p == null ? '' : p >= 70 ? 'hi' : p >= 40 ? 'mid' : 'lo';
+      const link = j.application_link && /^https?:\/\//.test(j.application_link) ? `<a href="${esc(j.application_link)}" target="_blank" rel="noopener">Apply</a>` : '';
+      return `<tr><td class="pct ${cls}">${p == null ? '-' : p + '%'}</td><td><b>${esc(j.job_title)}</b><br><span class="muted">${esc(j.company_name)}${j.location ? ' · ' + esc(j.location) : ''}</span></td><td class="muted">${esc(j.source)}</td><td>${link}</td></tr>`;
+    }).join('') + '</table>';
+  } catch (e) { $('jobs').textContent = 'Could not load jobs: ' + e.message; }
+}
+
+$('uploadBtn').onclick = async () => {
+  const f = $('resume').files[0];
+  if (!f) return msg($('uploadMsg'), 'Choose a PDF or DOCX first.', 'bad');
+  const fd = new FormData(); fd.append('file', f);
+  $('uploadBtn').disabled = true; msg($('uploadMsg'), 'Reading your resume with AI...');
+  try {
+    const r = await api('/upload-resume', { method: 'POST', body: fd });
+    msg($('uploadMsg'), 'Uploaded: ' + (r.profile.name || 'resume') + '.', 'ok');
+    loadStatus();
+  } catch (e) { msg($('uploadMsg'), e.message, 'bad'); }
+  $('uploadBtn').disabled = false;
+};
+
+$('addJobBtn').onclick = async () => {
+  const t = $('jobText').value.trim();
+  if (!t) return msg($('jobMsg'), 'Paste a job post first.', 'bad');
+  $('addJobBtn').disabled = true; msg($('jobMsg'), 'Reading the job post...');
+  try {
+    const r = await api('/jobs/add', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ raw_text: t }) });
+    msg($('jobMsg'), `Added: ${r.job.job_title} at ${r.job.company_name}.`, 'ok');
+    $('jobText').value = ''; loadJobs(); loadStatus();
+  } catch (e) { msg($('jobMsg'), e.message, 'bad'); }
+  $('addJobBtn').disabled = false;
+};
+
+$('matchBtn').onclick = async () => {
+  $('matchBtn').disabled = true; msg($('runMsg'), 'Matching all jobs (can take a while)...');
+  try {
+    const r = await api('/match/all', { method: 'POST' });
+    msg($('runMsg'), r.message, 'ok'); loadJobs(); loadStatus();
+  } catch (e) { msg($('runMsg'), e.message, 'bad'); }
+  $('matchBtn').disabled = false;
+};
+
+$('runBtn').onclick = async () => {
+  const headers = {}; const sec = $('secret').value;
+  if (sec) headers['X-Trigger-Secret'] = sec;
+  try {
+    const r = await api('/daily/run?fetch=true', { method: 'POST', headers });
+    msg($('runMsg'), r.status === 'already_running' ? 'A run is already in progress.' : 'Started. This takes a few minutes; the status updates here.', 'ok');
+    setTimeout(loadStatus, 1500);
+  } catch (e) { msg($('runMsg'), e.message, 'bad'); }
+};
+
+loadStatus(); loadJobs();
+setInterval(() => { loadStatus(); }, 10000);
+</script>
+</body>
+</html>
