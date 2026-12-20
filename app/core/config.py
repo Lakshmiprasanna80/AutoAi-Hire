@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     DAILY_RUN_MINUTE: int = 0
     MIN_MATCH_FOR_RESUME: int = 70
 
+    # Job-alert emails (Naukri / Internshala / LinkedIn) read from the same Gmail inbox
+    JOB_ALERT_SENDERS: str = "naukri.com,internshala.com,linkedin.com"
+
     DATABASE_URL: str
 
     model_config = {

@@ -69,3 +69,10 @@ Daily_Reports/YYYY-MM-DD_HH-MM-SS_report.txt
 - Telegram on the server: run `python telegram_login.py` once on your PC, then set the printed
   value as the `TELEGRAM_SESSION_STRING` variable in Railway.
 - Email: set `REPORT_EMAIL_TO`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` (a Gmail app password).
+
+## Naukri, Internshala and LinkedIn jobs
+
+These sites email you job alerts. Create alerts on each site (set the alert email to your Gmail), and enable
+IMAP in Gmail (Settings > Forwarding and POP/IMAP). The daily run reads those emails with the same
+`GMAIL_ADDRESS` / `GMAIL_APP_PASSWORD`, pulls out the jobs, matches them to your resume and includes them in the 7 AM email.
+`JOB_ALERT_SENDERS` (default `naukri.com,internshala.com,linkedin.com`) controls which senders are read.
