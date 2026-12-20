@@ -60,3 +60,12 @@ Job_Opportunities/YYYY-MM-DD/Company_Name/
   job_details.json      <- date, time, company, role, match%, link, ATS keywords
 Daily_Reports/YYYY-MM-DD_HH-MM-SS_report.txt
 ```
+
+## Update: built-in website and 7 AM scheduler
+
+- The app now serves a website at `/` (upload resume, add jobs, see matches, "Run now").
+- The app schedules the 7 AM run itself (`DAILY_RUN_HOUR`, `DAILY_RUN_MINUTE`, `TIMEZONE`), so cron-job.org is optional.
+  Keep the service running (not sleeping) so the scheduler is alive at 7 AM.
+- Telegram on the server: run `python telegram_login.py` once on your PC, then set the printed
+  value as the `TELEGRAM_SESSION_STRING` variable in Railway.
+- Email: set `REPORT_EMAIL_TO`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` (a Gmail app password).

@@ -12,24 +12,9 @@ import threading
 
 from fastapi import APIRouter, Header, HTTPException, status
 
-from app.services.daily_runner import DailyRunner
+from app.services import scheduler
 
 router = APIRouter(prefix="/daily")
-
-_running = False
-_lock = threading.Lock()
-
-
-def _run_bg(fetch: bool):
-    global _running
-    try:
-        DailyRunner().run(fetch_telegram=fetch)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[daily-bg] failed: {exc}")
-    finally:
-        with _lock:
-            _running = False
-
 
 @router.post("/run")
 async def run_daily(
@@ -40,13 +25,10 @@ async def run_daily(
     if secret and x_trigger_secret != secret:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Bad trigger secret")
 
-    global _running
-    with _lock:
-        if _running:
-            return {"status": "already_running"}
-        _running = True
+    if scheduler.is_running():
+        return {"status": "already_running"}
 
-    # Run in a thread so the cron caller gets an immediate 202, not a timeout.
-    threading.Thread(target=_run_bg, args=(fetch,), daemon=True).start()
+    # Run in a thread so the caller gets an immediate response, not a timeout.
+    threading.Thread(target=scheduler.run_pipeline, kwargs={"fetch": fetch, "source": "api"}, daemon=True).start()
     return {"status": "started", "fetch_telegram": fetch,
             "note": "Pipeline running in background: match -> tailored resume -> dated folder -> email"}

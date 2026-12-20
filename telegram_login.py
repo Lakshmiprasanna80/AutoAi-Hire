@@ -35,6 +35,12 @@ async def main():
     me = await client.get_me()
     print(f"\nLogged in successfully as: {me.first_name} (@{me.username})")
     print("Session saved. Now run: python run_telegram_discovery.py")
+    from telethon.sessions import StringSession
+
+    session_string = StringSession.save(client.session)
+    print("\nFor the cloud server, set this as the TELEGRAM_SESSION_STRING variable in Railway.")
+    print("Treat it like a password: anyone with it can use your Telegram account.\n")
+    print(session_string)
     await client.disconnect()
 
 

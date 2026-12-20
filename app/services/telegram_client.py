@@ -144,11 +144,22 @@ class TelegramJobCollector:
             )
 
         from telethon import TelegramClient
+        from telethon.sessions import StringSession
 
         results: List[Dict[str, Any]] = []
 
-        client = TelegramClient(self.session_name, self.api_id, self.api_hash)
-        await client.start()
+        # On a server there is no terminal for the login prompt, so use a saved session string
+        # (TELEGRAM_SESSION_STRING, made by telegram_login.py) or the local session file.
+        session_string = os.getenv("TELEGRAM_SESSION_STRING", "").strip()
+        session = StringSession(session_string) if session_string else self.session_name
+        client = TelegramClient(session, self.api_id, self.api_hash)
+        await client.connect()
+        if not await client.is_user_authorized():
+            await client.disconnect()
+            raise RuntimeError(
+                "Telegram is not logged in on this server. Run telegram_login.py once on your PC "
+                "and set the TELEGRAM_SESSION_STRING variable it prints."
+            )
 
         try:
             for channel in channels:
