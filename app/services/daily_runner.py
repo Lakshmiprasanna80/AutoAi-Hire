@@ -203,10 +203,17 @@ class DailyRunner:
                 try:
                     summary["telegram_new_saved"] = self.fetch_and_parse_telegram(
                         db, limit_per_channel=limit_per_channel, max_parse=max_parse)
-                except Exception as exc:  # noqa: BLE001 - Telegram trouble must not block the email
+                except Exception as exc:  # noqa: BLE001 - one source failing must not block the email
                     print(f"[telegram] fetch failed, continuing without it: {exc}")
                     summary["telegram_new_saved"] = 0
                     summary["telegram_error"] = str(exc)
+                try:
+                    from app.services.email_alerts import collect_from_email
+                    summary["alert_emails_new_saved"] = collect_from_email(db)
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[alerts] failed, continuing without it: {exc}")
+                    summary["alert_emails_new_saved"] = 0
+                    summary["alert_emails_error"] = str(exc)
                 summary["new_matched"] = self.match_new_jobs(db, profile_to_dict(profile))
             else:
                 summary["telegram_new_saved"] = 0
